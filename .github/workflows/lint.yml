@@ -26,11 +26,13 @@ jobs:
       - name: 安装依赖
         run: pnpm install --frozen-lockfile
 
-      - name: 运行 ESLint
-        run: pnpm eslint
-
-      - name: 检查文件格式
-        run: pnpm prettier --check .
+      # ⚠ 仓库没有安装 eslint / prettier，也没有对应配置文件，
+      #   之前的 `pnpm eslint` 与 `pnpm prettier --check .` 是空壳步骤
+      #   （必然报 "Command eslint not found"）。
+      #   真正的代码检查是各包的 `pnpm lint`（tsc --noEmit），CI workflow 里已覆盖；
+      #   这里改为执行同一套检查，保证 lint workflow 独立可用。
+      - name: 类型检查
+        run: pnpm lint
 
       - name: 检查 commit 格式
         if: github.event_name == 'push'

@@ -41,15 +41,19 @@ jobs:
         run: pnpm audit --audit-level=high
         continue-on-error: true
 
+      # ⚠ Snyk 未配置 SNYK_TOKEN 时会报 SNYK-CLI-0000 且不产出 results.sarif，
+      #   后续 SARIF 上传再报 "Path does not exist: results.sarif"，整个 job 判失败。
+      #   这里改为：只有配置了 token 才运行 Snyk。
       - name: 运行 Snyk 安全扫描
         uses: snyk/actions/node@master
+        if: ${{ secrets.SNYK_TOKEN != '' }}
         continue-on-error: true
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
 
       - name: 上传安全报告
         uses: github/codeql-action/upload-sarif@v3
-        if: always()
+        if: always() && hashFiles('results.sarif') != ''
         with:
           sarif_file: results.sarif
 

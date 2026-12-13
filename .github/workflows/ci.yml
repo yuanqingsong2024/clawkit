@@ -62,11 +62,14 @@ jobs:
           fi
           echo "✅ 版本号一致"
       
-      - name: 类型检查
-        run: pnpm lint
-      
+      # ⚠ 必须先构建再类型检查：
+      #   @clawkit/plugin-core 等包通过 @clawkit/shared 的 dist/index.d.ts 取类型，
+      #   shared 未构建时 tsc 报 TS2307 "Cannot find module '@clawkit/shared'"。
       - name: 构建所有包
         run: pnpm build
+      
+      - name: 类型检查
+        run: pnpm lint
       
       - name: 运行测试
         run: pnpm test
