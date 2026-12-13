@@ -82,6 +82,14 @@ export interface TaskExecutionContext {
   outputContract: TaskOutputContract;
   /** 执行边界 */
   executionBoundary: TaskExecutionBoundary;
+  /**
+   * 中止信号
+   *
+   * Worker 在执行任务时用 AbortController 统一处理「超时」与「用户取消」：
+   * 超时触发 abort('timeout')，收到取消指令触发 abort('cancelled')。
+   * 执行器应监听该信号并尽快返回。
+   */
+  abortSignal?: AbortSignal;
 }
 
 /**

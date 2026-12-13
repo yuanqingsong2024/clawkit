@@ -79,6 +79,14 @@ export interface WorkerRegisterRequest {
   maxConcurrency?: number;
   /** 支持的项目 key 列表 */
   supportedProjects: string[];
+  /**
+   * 本机实际可用的执行器类型
+   *
+   * Worker 启动时逐个探测白名单里的执行器（healthCheck），
+   * 把通过的（如 'claude-code'、'codex-cli'）上报给 Controller，
+   * 避免 Controller 把任务派给没有对应 CLI 的节点。
+   */
+  supportedExecutors?: string[];
 }
 
 /**

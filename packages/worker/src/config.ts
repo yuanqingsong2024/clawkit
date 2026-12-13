@@ -29,6 +29,21 @@ export interface WorkerConfig {
   maxConcurrentTasks: number;
   manifestPath?: string;
   openCode: WorkerOpenCodeConfig;
+  /**
+   * 执行器白名单
+   *
+   * 声明本 Worker 允许使用的本地 CLI 执行器（如 'claude-code'、'codex-cli'）。
+   * 为空表示不限制。任务指定的执行器不在白名单内时，Worker 会降级到
+   * placeholder 执行器，避免静默调用未声明的本地 CLI。
+   */
+  executors?: string[];
+  /**
+   * 各执行器对应的 CLI 二进制路径
+   *
+   * 形如 { 'claude-code': '/usr/local/bin/claude' }。
+   * 路径不存在时由各执行器自行回退到 PATH 查找。
+   */
+  cliPaths?: Record<string, string>;
 }
 
 const WorkerConfigSchema = z.object({
@@ -55,6 +70,9 @@ const WorkerConfigSchema = z.object({
     timeoutMs: z.number().int().min(1000, '超时时间至少 1 秒'),
     fallbackToPlaceholder: z.boolean(),
   }),
+  executors: z.array(z.string()).optional(),
+  // ⚠ zod 4 的 z.record 需要显式给出 key 与 value 两个 schema
+  cliPaths: z.record(z.string(), z.string()).optional(),
 });
 
 export function loadWorkerConfig(): WorkerConfig {
@@ -82,9 +100,34 @@ export function loadWorkerConfig(): WorkerConfig {
       timeoutMs: getEnvNumber('OPENCODE_TIMEOUT_MS', 300000)!,
       fallbackToPlaceholder: getEnvBoolean('WORKER_PLACEHOLDER_FALLBACK', false)!,
     },
+    // 执行器白名单与 CLI 路径：逗号分隔的 key=value 形式
+    //   WORKER_EXECUTORS=claude-code,codex-cli
+    //   WORKER_CLI_PATHS=claude-code=/usr/local/bin/claude,codex-cli=/opt/codex/codex
+    executors: getEnvArray('WORKER_EXECUTORS', ',', []),
+    cliPaths: parseWorkerCliPaths(getEnvString('WORKER_CLI_PATHS', '') ?? ''),
   };
 
   return validateConfig(WorkerConfigSchema, rawConfig, 'Worker');
+}
+
+function parseWorkerCliPaths(raw: string): Record<string, string> {
+  if (!raw.trim()) {
+    return {};
+  }
+
+  const result: Record<string, string> = {};
+  for (const entry of raw.split(',')) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    const separator = trimmed.indexOf('=');
+    if (separator <= 0) continue;
+    const key = trimmed.slice(0, separator).trim();
+    const value = trimmed.slice(separator + 1).trim();
+    if (key && value) {
+      result[key] = value;
+    }
+  }
+  return result;
 }
 
 function parseWorkerLabels(raw: string): Record<string, string | boolean> {

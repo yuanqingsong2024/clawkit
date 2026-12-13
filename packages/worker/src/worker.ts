@@ -116,13 +116,17 @@ export class Worker {
     const normalizedType = this.executorFactoryService.normalizeExecutorType(executorType);
 
     // 配置了执行器白名单时，避免任务静默调用未声明的本地 CLI。
-    if ((this.config.executors?.length ?? 0) > 0 && !this.config.executors.some((type) => this.executorFactoryService.normalizeExecutorType(type) === normalizedType)) {
+    // ⚠ 先取到局部常量：this.config.executors 是可选属性，
+    //   可选链后 TS 无法在 .some() 回调里继续收窄（this.config 可被重新赋值），
+    //   回调里再访问会报 "Object is possibly 'undefined'"。
+    const allowedExecutors = this.config.executors ?? [];
+    if (allowedExecutors.length > 0 && !allowedExecutors.some((type) => this.executorFactoryService.normalizeExecutorType(type) === normalizedType)) {
       this.logger.warn(`执行器 ${executorType} 不在 Worker 白名单中，使用备用执行器`);
       return this.fallbackExecutor;
     }
 
     try {
-      const configuredPath = this.config.cliPaths[normalizedType];
+      const configuredPath = (this.config.cliPaths ?? {})[normalizedType];
       return this.executorFactoryService.createExecutor({
         type: normalizedType,
         config: {
@@ -142,6 +146,7 @@ export class Worker {
 
   private async detectSupportedExecutors(): Promise<string[]> {
     const cliTypes = new Set(['opencode-cli', 'claude-code', 'codex-cli']);
+    const cliPaths = this.config.cliPaths ?? {};
     const configuredTypes = (this.config.executors || [])
       .map((type) => this.executorFactoryService.normalizeExecutorType(type))
       .filter((type) => cliTypes.has(type));
@@ -152,7 +157,7 @@ export class Worker {
         const executor = this.executorFactoryService.createExecutor({
           type,
           config: {
-            ...(this.config.cliPaths[type] ? { binaryPath: this.config.cliPaths[type] } : {}),
+            ...(cliPaths[type] ? { binaryPath: cliPaths[type] } : {}),
             timeoutMs: 5000,
           },
         });
