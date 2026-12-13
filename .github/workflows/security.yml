@@ -73,10 +73,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          # trufflehog 需回溯 --max_depth=50 个提交扫描，浅克隆会导致历史不足
+          fetch-depth: 0
 
       - name: 运行 TruffleHog
-        uses: edplato/trufflehog-actions-scan@v1.1.0
+        # 上游已删除 v1.1.0 tag（现存最新为 v0.9m-beta）；且该 action 唯一 input 是
+        # scanArguments，原配置的 scanDepth / scanArgs 均为无效 input（scanArgs 还拼错了名字）。
+        # 现按 action.yml 实际定义传参：--max_depth=50 保留原扫描深度意图，
+        # --rules /regexes.json 启用该 action 自带的扩展正则集。
+        uses: edplato/trufflehog-actions-scan@v0.9m-beta
         with:
-          scanDepth: '50'
-          scanArgs: '-results=/github/workspace/trufflehog_results.json'
+          scanArguments: '--regex --entropy=False --max_depth=50 --rules /regexes.json'
         continue-on-error: true
