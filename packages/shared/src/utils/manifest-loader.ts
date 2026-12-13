@@ -50,11 +50,15 @@ function normalizeV2Manifest(data: import('../schema/manifest-v2').ManifestV2, m
       const instance = override?.executorRef ? executors[override.executorRef] : undefined;
       const config = override?.config ?? {};
       const port = typeof config.port === 'number' ? config.port : instance?.port;
+      // ⚠ port 保持可选：OpenCodeConfigSchema 明确 port 只在「该项目需要独立
+      //   OpenCode 实例」时才配置，未配置时应回落到全局 openCode.publicUrl。
+      //   此前这里 ?? 4096 会把每个未配置的项目都钉到 4096，
+      //   与 services.openCode.publicUrl 的默认 4096 撞成端口冲突（doctor 报错）。
       return {
         ...project,
         repoPath: resolveManifestPath(project.repoPath, manifestDir) ?? project.repoPath,
         openCode: {
-          port: port ?? 4096,
+          port,
           agent: typeof config.agent === 'string' ? config.agent : instance?.agent ?? 'build',
           mode: typeof config.mode === 'string' ? config.mode : instance?.mode ?? 'default',
         },

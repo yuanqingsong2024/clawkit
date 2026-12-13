@@ -218,7 +218,8 @@ function convertSimpleToV2(simple: z.infer<typeof V1SimpleManifestSchema>, optio
           executor: {
             type: 'opencode',
             config: {
-              port: project.openCodePort ?? 4096,
+              // 同 manifest-v2：未配置独立端口时不回填
+            ...(project.openCodePort !== undefined ? { port: project.openCodePort } : {}),
               agent: 'build',
               mode: 'default',
             },
@@ -312,7 +313,8 @@ function convertFullToV2(full: z.infer<typeof V1FullManifestSchema>, options: V1
         executor: {
           type: 'opencode',
           config: {
-            port: project.openCode?.port ?? 4096,
+            // 同 manifest-v2：未配置独立端口时不回填，交由全局 openCode 配置决定
+            ...(project.openCode?.port !== undefined ? { port: project.openCode.port } : {}),
             agent: project.openCode?.agent ?? 'build',
             mode: project.openCode?.mode ?? 'default',
           },

@@ -151,7 +151,10 @@ export const ProjectV2Schema = z.object({
       executor: {
         type: 'opencode' as const,
         config: {
-          port: project.openCode.port ?? 4096,
+          // ⚠ 不在这里回填 4096：openCode.port 的语义是「该项目要独立
+          //   OpenCode 实例时才配」，未配置应回落到全局 services.openCode。
+          //   回填会让每个项目都"占用" 4096，与全局 publicUrl 撞成端口冲突。
+          ...(project.openCode.port !== undefined ? { port: project.openCode.port } : {}),
           agent: project.openCode.agent,
           mode: project.openCode.mode,
         },
