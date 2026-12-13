@@ -65,8 +65,11 @@ jobs:
       # ⚠ 必须先构建再类型检查：
       #   @clawkit/plugin-core 等包通过 @clawkit/shared 的 dist/index.d.ts 取类型，
       #   shared 未构建时 tsc 报 TS2307 "Cannot find module '@clawkit/shared'"。
-      - name: 构建所有包
-        run: pnpm build
+      # ⚠ 排除 @clawkit/desktop：tauri build 需要 Linux 系统库
+      #   （glib-2.0 / gtk / webkit2gtk），runner 上未安装。
+      #   桌面端产物属于发布流程，由 release.yml 单独处理。
+      - name: 构建所有包（排除桌面端）
+        run: pnpm -r --filter "!@clawkit/desktop" build
       
       - name: 类型检查
         run: pnpm lint
