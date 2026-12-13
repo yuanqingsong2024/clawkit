@@ -133,14 +133,75 @@ export async function apiDelete<T>(path: string, init?: RequestInit): Promise<T>
 
 // ========== Pipeline API ==========
 
+// ⚠ 后端 (packages/controller) 的 Pipeline API 是 Stage 语义：
+//   响应形如 { meta: {...}, stages: [...] }。
+//   这里保留一份后端契约类型 PipelinePayload，并在 fetch 层做一次归一化，
+//   输出前端视图模型 PipelineDefinition（扁平字段 + meta/stages 别名），
+//   使 List / Detail / Editor 三个页面都能直接使用。
+
+/** 后端契约：Stage 语义 */
+export interface PipelineStage {
+  id: string;
+  name: string;
+  description?: string;
+  command?: string;
+  workingDir?: string;
+  env?: Record<string, string>;
+  dependencies?: string[];
+  config?: Record<string, unknown>;
+  condition?: string;
+  status?: 'pending' | 'running' | 'completed' | 'failed' | 'skipped' | 'cancelled';
+  startTime?: number;
+  endTime?: number;
+  output?: Record<string, unknown>;
+  error?: { code: string; message: string };
+  progress?: number;
+  retryCount?: number;
+  metadata?: Record<string, unknown>;
+  /** 前端视图扩展：节点类型 */
+  type?: string;
+  /** 前端视图扩展：依赖（与 dependencies 等价） */
+  dependsOn?: string[];
+  /** 前端视图扩展：画布坐标 */
+  position?: { x: number; y: number };
+}
+
+export interface PipelineMeta {
+  id: string;
+  name: string;
+  description?: string;
+  version?: number | string;
+  projectKey?: string;
+  executionMode?: string;
+  status?: string;
+  createdAt?: number | string;
+  updatedAt?: number | string;
+}
+
+export interface PipelinePayload {
+  meta: PipelineMeta;
+  stages: PipelineStage[];
+  triggers?: unknown[];
+  variables?: unknown[];
+  config?: Record<string, unknown>;
+}
+
+/** 前端视图模型节点 */
 export interface PipelineNode {
   id: string;
   type: string;
   name: string;
   config?: Record<string, unknown>;
   dependsOn?: string[];
+  position?: { x: number; y: number };
 }
 
+/**
+ * 前端视图模型（归一化后）
+ *
+ * 扁平的 id/name/status/version/... 供列表与详情页使用；
+ * meta/stages 作为 Stage 语义别名，供编辑器页面使用。
+ */
 export interface PipelineDefinition {
   id: string;
   name: string;
@@ -153,6 +214,59 @@ export interface PipelineDefinition {
   status: 'draft' | 'active' | 'paused' | 'archived';
   createdAt: string;
   updatedAt: string;
+  /** Stage 语义别名 */
+  meta: PipelineMeta;
+  /** Stage 语义别名 */
+  stages: PipelineStage[];
+}
+
+/** 流水线详情（与 PipelineDefinition 同形，保留旧名以兼容既有引用） */
+export type PipelineDetail = PipelineDefinition;
+
+const PIPELINE_STATUS_MAP: Record<string, PipelineDefinition['status']> = {
+  draft: 'draft',
+  ready: 'active',
+  running: 'active',
+  active: 'active',
+  paused: 'paused',
+  completed: 'archived',
+  failed: 'archived',
+  cancelled: 'archived',
+  archived: 'archived',
+};
+
+/** 把后端的 Stage 语义响应归一化成前端视图模型 */
+function normalizePipeline(payload: PipelinePayload): PipelineDefinition {
+  const meta = payload?.meta ?? ({} as PipelineMeta);
+  const stages = payload?.stages ?? [];
+
+  const nodes: PipelineNode[] = stages.map((stage, index) => ({
+    id: stage.id || `node-${index}`,
+    type: stage.type || 'task',
+    name: stage.name || '未命名节点',
+    config: stage.config ?? {},
+    dependsOn: stage.dependsOn ?? stage.dependencies ?? [],
+    position: stage.position ?? { x: 50 + index * 200, y: 200 },
+  }));
+
+  const rawStatus = String(meta.status ?? 'draft');
+  const updatedAt = meta.updatedAt;
+
+  return {
+    id: meta.id ?? '',
+    name: meta.name ?? '',
+    description: meta.description,
+    version: meta.version === undefined ? '1' : String(meta.version),
+    projectKey: meta.projectKey ?? 'default',
+    executionMode: meta.executionMode ?? 'sequential',
+    nodes,
+    variables: {},
+    status: PIPELINE_STATUS_MAP[rawStatus] ?? 'draft',
+    createdAt: meta.createdAt === undefined ? '' : String(meta.createdAt),
+    updatedAt: updatedAt === undefined ? '' : String(updatedAt),
+    meta,
+    stages,
+  };
 }
 
 export interface PipelineExecution {
@@ -177,14 +291,16 @@ export interface PipelineExecution {
  * 获取流水线列表
  */
 export async function getPipelines(): Promise<PipelineDefinition[]> {
-  return apiGet<PipelineDefinition[]>('/pipelines');
+  const list = await apiGet<PipelinePayload[]>('/pipelines');
+  return (list ?? []).map(normalizePipeline);
 }
 
 /**
  * 获取单个流水线
  */
 export async function getPipeline(id: string): Promise<PipelineDefinition> {
-  return apiGet<PipelineDefinition>(`/pipelines/${id}`);
+  const payload = await apiGet<PipelinePayload>(`/pipelines/${id}`);
+  return normalizePipeline(payload);
 }
 
 /**
@@ -193,8 +309,7 @@ export async function getPipeline(id: string): Promise<PipelineDefinition> {
 export async function createPipeline(data: {
   name: string;
   description?: string;
-  nodes: PipelineNode[];
-  variables?: Record<string, unknown>;
+  stages: PipelineStage[];
 }): Promise<PipelineDefinition> {
   return apiPost<PipelineDefinition, typeof data>('/pipelines', data);
 }
@@ -202,8 +317,11 @@ export async function createPipeline(data: {
 /**
  * 更新流水线
  */
-export async function updatePipeline(id: string, data: Partial<PipelineDefinition>): Promise<PipelineDefinition> {
-  return apiPut<PipelineDefinition, Partial<PipelineDefinition>>(`/pipelines/${id}`, data);
+export async function updatePipeline(
+  id: string,
+  data: { name?: string; description?: string; stages?: PipelineStage[] },
+): Promise<PipelineDefinition> {
+  return apiPut<PipelineDefinition, typeof data>(`/pipelines/${id}`, data);
 }
 
 /**

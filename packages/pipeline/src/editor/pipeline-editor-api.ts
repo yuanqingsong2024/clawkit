@@ -12,8 +12,10 @@ import {
   DAGVisualNode,
   DAGVisualEdge,
   NodeType,
-  ValidationResult,
 } from '../types/pipeline.types';
+// ⚠ ValidationResult 定义在 services/pipeline-validator，
+//   不在 types/pipeline.types —— 原导入路径不存在该导出。
+import type { ValidationResult } from '../services/pipeline-validator';
 import { PipelineEngine } from '../services/pipeline-engine';
 
 /**

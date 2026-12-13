@@ -22,7 +22,14 @@ export interface DAGNode {
 }
 
 export interface DAGEditorProps {
+  /** 非受控初始节点（未传 nodes 时生效） */
   initialNodes?: DAGNode[];
+  /**
+   * 受控节点。
+   *
+   * 传了则组件以它为准（父组件持有状态），未传则沿用组件内部的 useState。
+   */
+  nodes?: DAGNode[];
   onChange?: (nodes: DAGNode[]) => void;
   readOnly?: boolean;
 }
@@ -71,8 +78,8 @@ const NODE_TYPE_CONFIG = {
   },
 };
 
-export function DAGEditor({ initialNodes = [], onChange, readOnly = false }: DAGEditorProps): JSX.Element {
-  const [nodes, setNodes] = useState<DAGNode[]>(() => {
+export function DAGEditor({ initialNodes = [], nodes: controlledNodes, onChange, readOnly = false }: DAGEditorProps): JSX.Element {
+  const [internalNodes, setInternalNodes] = useState<DAGNode[]>(() => {
     if (initialNodes.length > 0) {
       return initialNodes;
     }
@@ -83,6 +90,26 @@ export function DAGEditor({ initialNodes = [], onChange, readOnly = false }: DAG
       { id: 'node-3', name: '测试', type: 'task', dependsOn: ['node-2'], config: { prompt: '运行测试' }, position: { x: 500, y: 200 } },
     ];
   });
+
+  // 受控模式下以父组件的 nodes 为准；非受控模式用内部 state
+  const isControlled = controlledNodes !== undefined;
+  const nodes = isControlled ? controlledNodes : internalNodes;
+
+  /**
+   * 统一的节点写入口。
+   * 受控：交给父组件更新（父组件会回传新的 nodes）。
+   * 非受控：直接更新内部 state。
+   */
+  const setNodes = (
+    updater: DAGNode[] | ((prev: DAGNode[]) => DAGNode[]),
+  ): void => {
+    const next = typeof updater === 'function' ? updater(nodes) : updater;
+    if (isControlled) {
+      onChange?.(next);
+    } else {
+      setInternalNodes(next);
+    }
+  };
   
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null);

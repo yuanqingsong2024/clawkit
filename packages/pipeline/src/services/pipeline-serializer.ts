@@ -9,6 +9,7 @@ import {
   PipelineParameter,
   PipelineTrigger,
   DAGVisualData,
+  NodeType,
 } from '../types/pipeline.types';
 
 /**
@@ -128,11 +129,14 @@ export class PipelineSerializer {
 
     // 转换节点
     for (const visualNode of visualData.nodes) {
+      // ⚠ 展开 ...visualNode.data 必须放在显式字段**之前**，
+      //   否则 data 里同名的 id/name/type 会覆盖掉 DAG 节点的真实值
+      //   （TS 也会报 TS2783 "'id' is specified more than once"）。
       const node: PipelineNodeConfig = {
+        ...visualNode.data,
         id: visualNode.id,
         name: visualNode.name,
         type: visualNode.type,
-        ...visualNode.data,
       };
 
       nodes.push(node);
@@ -278,7 +282,7 @@ export class PipelineSerializer {
     return nodes.map(node => ({
       id: (node.id as string) || '',
       name: (node.name as string) || 'Unnamed Node',
-      type: (node.type as string) || 'task',
+      type: normalizeNodeType(node.type as string),
       description: node.description as string | undefined,
       executor: node.executor as string | undefined,
       executorConfig: node.executorConfig as Record<string, unknown> | undefined,
@@ -372,7 +376,10 @@ export class PipelineSerializer {
         if (!currentObject) {
           result[key.trim()] = value || '';
         } else {
-          currentObject[key.trim()] = value || '';
+          // ⚠ 需要显式断言：currentObject 声明为 `Record<string, unknown> | null`，
+          //   但 TS 的控制流分析看到它只被赋值为 null，
+          //   在这个 else 分支里把它收窄成了 never（TS2322）。
+          (currentObject as Record<string, unknown>)[key.trim()] = value || '';
         }
         currentKey = key.trim();
       }
@@ -409,4 +416,23 @@ export class PipelineSerializer {
     }
     return str;
   }
+}
+
+/**
+ * 把任意字符串规整成合法的 NodeType
+ *
+ * 反序列化外部 YAML/JSON 时 type 可能是任意字符串，
+ * 非法值统一回落到 'task'，避免污染枚举。
+ */
+function normalizeNodeType(value: string | undefined): NodeType {
+  const candidate = (value || 'task').toLowerCase();
+  const allowed: NodeType[] = [
+    NodeType.TASK,
+    NodeType.CONDITION,
+    NodeType.PARALLEL,
+    NodeType.SEQUENCE,
+    NodeType.TRIGGER,
+    NodeType.END,
+  ];
+  return allowed.find((t) => t === candidate) ?? NodeType.TASK;
 }

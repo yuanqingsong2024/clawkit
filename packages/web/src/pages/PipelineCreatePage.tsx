@@ -73,10 +73,19 @@ export function PipelineCreatePage(): JSX.Element {
       setLoading(true);
       setError(null);
 
+      // 后端为 Stage 语义：把前端节点转成 stages
+      const stages = nodes.map((node) => ({
+        id: node.id,
+        name: node.name,
+        type: node.type,
+        config: node.config,
+        dependencies: node.dependsOn,
+      }));
+
       const pipeline = await createPipeline({
         name: name.trim(),
         description: description.trim(),
-        nodes,
+        stages,
       });
 
       navigate(`/pipelines/${pipeline.id}`);

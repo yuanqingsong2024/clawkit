@@ -2,7 +2,13 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "./dist",
-    "rootDir": "./src"
+    "rootDir": "./src",
+    // ⚠ 本包含 React 组件（src/editor/PipelineEditor.tsx），
+    //   但 tsconfig 没开 jsx => tsc 报 TS17004 "Cannot use JSX unless the '--jsx' flag is provided"
+    "jsx": "react-jsx",
+    // ⚠ 含 React 组件（PipelineEditor.tsx），需要 DOM 类型
+    //   （window / alert / HTMLElement 上的 value、checked 等）
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", "tests"]

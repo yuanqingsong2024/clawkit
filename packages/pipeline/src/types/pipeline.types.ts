@@ -307,6 +307,104 @@ export interface DAGVisualData {
 /**
  * 流水线统计信息
  */
+/**
+ * 流水线配置验证结果
+ *
+ * 与 services/pipeline-validator 的 ValidationResult（结构化 ValidationError）
+ * 不同：这里的错误项是纯文本，供 DAG 引擎的 validatePipeline 使用。
+ */
+export interface PipelineValidationResult {
+  /** 是否有效 */
+  valid: boolean;
+  /** 错误列表 */
+  errors: string[];
+  /** 警告列表 */
+  warnings: string[];
+}
+
+/**
+ * 单个节点的执行结果（Node 语义）
+ */
+export interface NodeExecutionResponse {
+  nodeId: string;
+  result?: unknown;
+  error?: string;
+  startTime: number;
+  endTime: number;
+  status: PipelineNodeStatus;
+}
+
+/**
+ * 流水线执行（Node 语义）
+ *
+ * 与 models/pipeline.model 的 PipelineExecution（Stage 语义）是两套并存模型：
+ * 本包 index.ts 对外导出的是 Stage 语义那套，Node 语义这套供
+ * engine/dag-engine 与其单元测试使用。
+ */
+export interface NodePipelineExecution {
+  /** 执行 ID */
+  id?: string;
+  /** 执行上下文 */
+  context?: PipelineExecutionContext;
+  /** 各节点的执行结果 */
+  nodeResults: Map<string, NodeExecutionResponse>;
+  /** 执行状态 */
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+  /** 错误信息 */
+  error?: string;
+}
+
+/**
+ * 节点执行状态（Node 语义）
+ *
+ * 与 NodeStatus（调度器内部状态）不同：这里是单次节点执行的结果状态。
+ */
+export type PipelineNodeStatus =
+  | 'pending'
+  | 'running'
+  | 'completed'
+  | 'success'
+  | 'failed'
+  | 'skipped'
+  | 'cancelled';
+
+/**
+ * DAG 图中的节点
+ */
+export interface DAGNode {
+  /** 节点 ID */
+  id: string;
+  /** 入度 */
+  inDegree: number;
+  /** 出度 */
+  outDegree: number;
+  /** 依赖的节点 ID */
+  dependencies: string[];
+  /** 依赖本节点的节点 ID */
+  dependents: string[];
+  /** 节点配置 */
+  config: Record<string, unknown>;
+}
+
+/**
+ * DAG 图快照
+ *
+ * 命名带 Snapshot 是为了与 services/dag-scheduler 导出的 DAGGraph 类区分
+ * （后者是带方法的图对象，本类型是 engine/dag-engine 的 buildDAGGraph 返回值）。
+ */
+export interface DAGGraphSnapshot {
+  /** 节点表（按 ID 索引） */
+  nodes: Map<string, DAGNode>;
+  /** 拓扑序 */
+  topologicalOrder: string[];
+  /**
+   * 层级：节点 ID → 层级号
+   *
+   * 同一层级的节点可以并行执行（调用方再反转成 层级 → 节点列表）。
+   */
+  levels: Map<string, number>;
+}
+
 export interface PipelineStatistics {
   /** 流水线 ID */
   pipelineId: string;

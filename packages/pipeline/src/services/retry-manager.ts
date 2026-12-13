@@ -167,7 +167,8 @@ export class RetryManager {
     return {
       ...this.defaultConfig,
       maxRetries: nodeConfig.retries ?? this.defaultConfig.maxRetries,
-      retryDelay: nodeConfig.retryDelay ?? this.defaultConfig.baseDelay,
+      // ⚠ RetryConfig 里没有 retryDelay 字段，只有 baseDelay / maxDelay
+      baseDelay: nodeConfig.retryDelay ?? this.defaultConfig.baseDelay,
       ...customConfig,
     };
   }

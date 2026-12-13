@@ -3,7 +3,9 @@
  * 负责根据依赖关系调度和执行流水线阶段
  */
 
-import type { PipelineDefinition, PipelineExecution, PipelineValidationResult, DAGGraph, DAGNode, PipelineNodeStatus } from '../types/pipeline.types';
+import type { PipelineDefinition, PipelineValidationResult, DAGGraphSnapshot, DAGNode, PipelineNodeStatus } from '../types/pipeline.types';
+// ⚠ Node 语义执行对象：与 models/pipeline.model 的 Stage 语义 PipelineExecution 并存
+import type { NodePipelineExecution } from '../types/pipeline.types';
 import { EventEmitter } from 'events';
 
 // ============================================================================
@@ -482,9 +484,9 @@ export interface DAGExecutionEngine extends EventEmitter {
   // 验证流水线
   validatePipeline(pipeline: PipelineDefinition): PipelineValidationResult;
   // 构建 DAG 图
-  buildDAGGraph(pipeline: PipelineDefinition): DAGGraph;
+  buildDAGGraph(pipeline: PipelineDefinition): DAGGraphSnapshot;
   // 执行流水线
-  execute(pipeline: PipelineDefinition, execution: PipelineExecution): Promise<PipelineExecution>;
+  execute(pipeline: PipelineDefinition, execution: NodePipelineExecution): Promise<NodePipelineExecution>;
   // 设置节点执行器
   setNodeExecutor(executor: NodeExecutor): void;
 }
@@ -499,7 +501,7 @@ export interface NodeExecutionRequest {
   nodeName: string;
   nodeType: string;
   config: Record<string, unknown>;
-  context: PipelineExecution['context'];
+  context: NodePipelineExecution['context'];
   dependencies: Array<{ nodeId: string; output: unknown }>;
 }
 
@@ -662,7 +664,7 @@ export class DefaultDAGExecutionEngine extends EventEmitter implements DAGExecut
   /**
    * 构建 DAG 图
    */
-  buildDAGGraph(pipeline: PipelineDefinition): DAGGraph {
+  buildDAGGraph(pipeline: PipelineDefinition): DAGGraphSnapshot {
     const nodes = new Map<string, DAGNode>();
     const edges: Array<[string, string]> = [];
     const levels = new Map<string, number>();
@@ -675,7 +677,7 @@ export class DefaultDAGExecutionEngine extends EventEmitter implements DAGExecut
         outDegree: 0,
         dependencies: node.dependsOn || [],
         dependents: [],
-        config: node.config || {},
+        config: node.executorConfig || {},
       });
     }
 
@@ -745,7 +747,7 @@ export class DefaultDAGExecutionEngine extends EventEmitter implements DAGExecut
   /**
    * 执行流水线
    */
-  async execute(pipeline: PipelineDefinition, execution: PipelineExecution): Promise<PipelineExecution> {
+  async execute(pipeline: PipelineDefinition, execution: NodePipelineExecution): Promise<NodePipelineExecution> {
     if (!this.nodeExecutor) {
       throw new Error('未设置节点执行器');
     }
@@ -789,7 +791,7 @@ export class DefaultDAGExecutionEngine extends EventEmitter implements DAGExecut
           nodeId: node.id,
           nodeName: node.name,
           nodeType: node.type,
-          config: node.config || {},
+          config: node.executorConfig || {},
           context: execution.context,
           dependencies,
         });
